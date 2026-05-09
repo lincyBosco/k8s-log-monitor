@@ -1,0 +1,39 @@
+version: "3.9"
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: k8s-monitor-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - KUBECONFIG=/root/.kube/config
+    volumes:
+      # Mount local kubeconfig so backend can talk to Minikube
+      - ~/.kube:/root/.kube:ro
+      - ~/.minikube:/root/.minikube:ro
+    restart: unless-stopped
+    networks:
+      - k8s-monitor
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - REACT_APP_API_URL=
+        - REACT_APP_WS_URL=
+    container_name: k8s-monitor-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - k8s-monitor
+
+networks:
+  k8s-monitor:
+    driver: bridge

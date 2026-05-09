@@ -1,0 +1,145 @@
+---
+# ── Namespace ────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: k8s-monitor
+
+---
+# ── ServiceAccount + RBAC ────────────────────────────────────────────────────
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k8s-monitor-sa
+  namespace: k8s-monitor
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: k8s-monitor-role
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces", "pods", "pods/log"]
+    verbs: ["get", "list", "watch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: k8s-monitor-binding
+subjects:
+  - kind: ServiceAccount
+    name: k8s-monitor-sa
+    namespace: k8s-monitor
+roleRef:
+  kind: ClusterRole
+  name: k8s-monitor-role
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# ── Backend Deployment ───────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8s-monitor-backend
+  namespace: k8s-monitor
+  labels:
+    app: k8s-monitor-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: k8s-monitor-backend
+  template:
+    metadata:
+      labels:
+        app: k8s-monitor-backend
+    spec:
+      serviceAccountName: k8s-monitor-sa
+      containers:
+        - name: backend
+          image: k8s-monitor-backend:latest   # replace with your registry image
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "300m"
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: k8s-monitor-backend
+  namespace: k8s-monitor
+spec:
+  selector:
+    app: k8s-monitor-backend
+  ports:
+    - port: 8000
+      targetPort: 8000
+  type: ClusterIP
+
+---
+# ── Frontend Deployment ──────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8s-monitor-frontend
+  namespace: k8s-monitor
+  labels:
+    app: k8s-monitor-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: k8s-monitor-frontend
+  template:
+    metadata:
+      labels:
+        app: k8s-monitor-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: k8s-monitor-frontend:latest  # replace with your registry image
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "128Mi"
+              cpu: "100m"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: k8s-monitor-frontend
+  namespace: k8s-monitor
+spec:
+  selector:
+    app: k8s-monitor-frontend
+  ports:
+    - port: 80
+      targetPort: 80
+  type: NodePort
